@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>呼吸法エクササイズ ガイド</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&family=Roboto:wght@300;700&display=swap');
+  body { font-family: 'Noto Sans JP', sans-serif; background: #0f172a; }
+  .breath-circle {
+    transition: transform 0.1s linear, opacity 0.3s;
+    transform-origin: center;
+  }
+  @keyframes glow {
+    0%,100% { box-shadow: 0 0 20px rgba(99,102,241,0.3); }
+    50% { box-shadow: 0 0 60px rgba(99,102,241,0.8); }
+  }
+  .glowing { animation: glow 2s infinite; }
+</style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start py-6 px-4 text-white">
+  <h1 class="text-xl font-bold mb-4 text-indigo-400">呼吸法エクササイズ</h1>
+
+  <!-- 技法選択 -->
+  <div class="flex gap-2 mb-6 flex-wrap justify-center">
+    <button class="technique-btn px-4 py-2 rounded-lg text-sm font-bold bg-indigo-700" data-tech="box" aria-pressed="true">ボックス呼吸</button>
+    <button class="technique-btn px-4 py-2 rounded-lg text-sm font-bold bg-gray-700" data-tech="478" aria-pressed="false">4-7-8法</button>
+    <button class="technique-btn px-4 py-2 rounded-lg text-sm font-bold bg-gray-700" data-tech="wim" aria-pressed="false">Wim Hof法</button>
+  </div>
+
+  <!-- 説明 -->
+  <div id="technique-desc" class="text-sm text-gray-400 text-center max-w-xs mb-6"></div>
+
+  <!-- アニメーション円 -->
+  <div class="relative flex items-center justify-center mb-6" style="width:240px;height:240px;">
+    <!-- 外側リング -->
+    <div id="outer-ring" class="absolute rounded-full border-4 border-indigo-500/30" style="width:220px;height:220px;"></div>
+    <!-- アニメーション円 -->
+    <div id="breath-circle" class="breath-circle absolute rounded-full glowing" style="width:120px;height:120px;background:radial-gradient(circle, #6366f1, #4338ca);"></div>
+    <!-- 中心テキスト -->
+    <div class="relative z-10 text-center">
+      <div id="phase-label" class="text-2xl font-bold text-white" style="font-family:'Roboto',sans-serif;">準備</div>
+      <div id="phase-timer" class="text-lg text-indigo-300" style="font-family:'Roboto',sans-serif;">-</div>
+    </div>
+  </div>
+
+  <!-- セッションカウンター -->
+  <div class="flex gap-6 mb-6 text-center">
+    <div>
+      <div class="text-2xl font-bold text-indigo-400" id="cycle-count">0</div>
+      <div class="text-xs text-gray-400">サイクル数</div>
+    </div>
+    <div>
+      <div class="text-2xl font-bold text-green-400" id="session-min">0:00</div>
+      <div class="text-xs text-gray-400">経過時間</div>
+    </div>
+    <div>
+      <div class="text-2xl font-bold text-yellow-400" id="target-cycles">4</div>
+      <div class="text-xs text-gray-400">目標サイクル</div>
+    </div>
+  </div>
+
+  <!-- Wim Hof 専用: ラウンド表示 -->
+  <div id="wim-info" class="hidden mb-4 text-center">
+    <div class="text-sm text-blue-300">ラウンド <span id="wim-round">1</span> / 3 ｜ 呼吸数: <span id="wim-breath-count">0</span> / 30</div>
+    <div class="text-xs text-gray-400 mt-1">30回の深呼吸→息を吐ききって保持→吸って15秒保持</div>
+  </div>
+
+  <!-- コントロール -->
+  <div class="flex gap-3 mb-4">
+    <button id="btn-start-breath" class="px-6 py-2 bg-indigo-600 hover:bg-indigo-500 rounded-lg font-bold text-sm transition" aria-label="開始">▶ 開始</button>
+    <button id="btn-stop-breath" class="px-6 py-2 bg-gray-600 hover:bg-gray-500 rounded-lg font-bold text-sm transition hidden" aria-label="停止">⏹ 停止</button>
+  </div>
+
+  <!-- 目標サイクル設定 -->
+  <div class="flex items-center gap-3 text-sm">
+    <label for="target-input" class="text-gray-400">目標:</label>
+    <input type="number" id="target-input" value="4" min="1" max="20" class="w-16 bg-gray-800 border border-gray-600 rounded px-2 py-1 text-center focus:outline-none" aria-label="目標サイクル数">
+    <span class="text-gray-400">サイクル</span>
+  </div>
+
+  <!-- 完了メッセージ -->
+  <div id="complete-msg" class="hidden mt-4 text-center bg-green-900/50 border border-green-500 rounded-xl px-6 py-4" aria-live="assertive">
+    <div class="text-2xl mb-1">🎉</div>
+    <div class="text-green-400 font-bold">セッション完了！</div>
+    <div class="text-sm text-gray-300" id="complete-detail"></div>
+  </div>
+
+<script>
+const techniques = {
+  box: {
+    name: 'ボックス呼吸',
+    desc: '4秒吸う→4秒保持→4秒吐く→4秒保持。ストレス軽減・集中力向上に効果的。',
+    phases: [
+      {label:'吸う',sec:4,scale:1.6,color:'#6366f1'},
+      {label:'保持',sec:4,scale:1.6,color:'#8b5cf6'},
+      {label:'吐く',sec:4,scale:0.6,color:'#4338ca'},
+      {label:'保持',sec:4,scale:0.6,color:'#3730a3'},
+    ]
+  },
+  '478': {
+    name: '4-7-8法',
+    desc: '4秒吸う→7秒保持→8秒吐く。副交感神経を活性化し、眠りを誘う効果。',
+    phases: [
+      {label:'吸う',sec:4,scale:1.7,color:'#059669'},
+      {label:'保持',sec:7,scale:1.7,color:'#047857'},
+      {label:'吐く',sec:8,scale:0.5,color:'#065f46'},
+    ]
+  },
+  wim: {
+    name: 'Wim Hof法',
+    desc: '30回の深呼吸→息を吐ききって保持→深く吸って15秒保持。エネルギー向上・免疫強化。',
+    phases: [
+      {label:'深く吸う',sec:1.5,scale:1.8,color:'#0ea5e9'},
+      {label:'吐く',sec:1.5,scale:0.5,color:'#0369a1'},
+    ],
+    postPhases: [
+      {label:'吐ききる',sec:30,scale:0.4,color:'#6b7280'},
+      {label:'吸って保持',sec:15,scale:1.9,color:'#0ea5e9'},
+    ]
+  }
+};
+
+let currentTech = 'box';
+let running = false;
+let animTimer = null;
+let sessionTimer = null;
+let cycleCount = 0;
+let sessionSeconds = 0;
+let wimBreathCount = 0;
+let wimRound = 1;
+let phaseTick = 0;
+let currentPhaseIdx = 0;
+let wimMode = 'breath'; // 'breath' | 'hold' | 'hold2'
+
+const circle = document.getElementById('breath-circle');
+const phaseLabel = document.getElementById('phase-label');
+const phaseTimer = document.getElementById('phase-timer');
+
+function setCircleScale(scale, color) {
+  circle.style.transform = `scale(${scale})`;
+  circle.style.background = `radial-gradient(circle, ${color}cc, ${color})`;
+}
+
+function updateTechDisplay() {
+  const tech = techniques[currentTech];
+  document.getElementById('technique-desc').textContent = tech.desc;
+  document.getElementById('wim-info').classList.toggle('hidden', currentTech !== 'wim');
+}
+
+document.querySelectorAll('.technique-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (running) return;
+    currentTech = btn.dataset.tech;
+    document.querySelectorAll('.technique-btn').forEach(b => {
+      b.className = 'technique-btn px-4 py-2 rounded-lg text-sm font-bold ' + (b === btn ? 'bg-indigo-700' : 'bg-gray-700');
+      b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+    });
+    updateTechDisplay();
+  });
+});
+
+document.getElementById('target-input').addEventListener('change', () => {
+  document.getElementById('target-cycles').textContent = document.getElementById('target-input').value;
+});
+
+function formatTime(s) {
+  return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
+}
+
+function startSession() {
+  running = true;
+  cycleCount = 0;
+  sessionSeconds = 0;
+  wimBreathCount = 0;
+  wimRound = 1;
+  wimMode = 'breath';
+  currentPhaseIdx = 0;
+  phaseTick = 0;
+  document.getElementById('complete-msg').classList.add('hidden');
+  document.getElementById('btn-start-breath').classList.add('hidden');
+  document.getElementById('btn-stop-breath').classList.remove('hidden');
+
+  sessionTimer = setInterval(() => {
+    sessionSeconds++;
+    document.getElementById('session-min').textContent = formatTime(sessionSeconds);
+  }, 1000);
+
+  runPhase();
+}
+
+function runPhase() {
+  if (!running) return;
+  const tech = techniques[currentTech];
+  let phases;
+
+  if (currentTech === 'wim') {
+    if (wimMode === 'breath') {
+      phases = tech.phases;
+    } else {
+      phases = tech.postPhases;
+    }
+  } else {
+    phases = tech.phases;
+  }
+
+  const phase = phases[currentPhaseIdx % phases.length];
+  phaseLabel.textContent = phase.label;
+  const totalMs = phase.sec * 1000;
+  let elapsed = 0;
+
+  // Smooth scale animation
+  const startScale = parseFloat(circle.style.transform.replace('scale(','').replace(')','')) || 1;
+  const targetScale = phase.scale;
+  const startTime = Date.now();
+
+  if (animTimer) clearInterval(animTimer);
+
+  animTimer = setInterval(() => {
+    if (!running) { clearInterval(animTimer); return; }
+    elapsed = Date.now() - startTime;
+    const progress = Math.min(elapsed / totalMs, 1);
+    const currentScale = startScale + (targetScale - startScale) * progress;
+    setCircleScale(currentScale, phase.color);
+    const remaining = Math.ceil((totalMs - elapsed) / 1000);
+    phaseTimer.textContent = remaining + 's';
+
+    if (elapsed >= totalMs) {
+      clearInterval(animTimer);
+      advancePhase(phases.length);
+    }
+  }, 50);
+}
+
+function advancePhase(totalPhases) {
+  if (!running) return;
+  const tech = techniques[currentTech];
+  currentPhaseIdx++;
+
+  if (currentTech === 'wim') {
+    if (wimMode === 'breath') {
+      if (currentPhaseIdx % 2 === 0) {
+        wimBreathCount++;
+        document.getElementById('wim-breath-count').textContent = wimBreathCount;
+      }
+      if (wimBreathCount >= 30) {
+        wimMode = 'hold';
+        currentPhaseIdx = 0;
+      }
+    } else {
+      if (currentPhaseIdx >= tech.postPhases.length) {
+        // End of round
+        wimRound++;
+        document.getElementById('wim-round').textContent = Math.min(wimRound, 3);
+        cycleCount++;
+        document.getElementById('cycle-count').textContent = cycleCount;
+        wimBreathCount = 0;
+        wimMode = 'breath';
+        currentPhaseIdx = 0;
+        document.getElementById('wim-breath-count').textContent = 0;
+        if (checkComplete()) return;
+      }
+    }
+  } else {
+    if (currentPhaseIdx >= totalPhases) {
+      currentPhaseIdx = 0;
+      cycleCount++;
+      document.getElementById('cycle-count').textContent = cycleCount;
+      if (checkComplete()) return;
+    }
+  }
+
+  runPhase();
+}
+
+function checkComplete() {
+  const target = parseInt(document.getElementById('target-input').value) || 4;
+  if (cycleCount >= target) {
+    stopSession();
+    document.getElementById('complete-msg').classList.remove('hidden');
+    document.getElementById('complete-detail').textContent =
+      cycleCount + 'サイクル完了・' + formatTime(sessionSeconds) + ' の練習';
+    return true;
+  }
+  return false;
+}
+
+function stopSession() {
+  running = false;
+  clearInterval(animTimer);
+  clearInterval(sessionTimer);
+  document.getElementById('btn-start-breath').classList.remove('hidden');
+  document.getElementById('btn-stop-breath').classList.add('hidden');
+  phaseLabel.textContent = '完了';
+  phaseTimer.textContent = '-';
+  setCircleScale(1, '#6366f1');
+}
+
+document.getElementById('btn-start-breath').addEventListener('click', startSession);
+document.getElementById('btn-stop-breath').addEventListener('click', stopSession);
+
+// localStorage: last technique
+const lastTech = localStorage.getItem('breath_tech');
+if (lastTech && techniques[lastTech]) {
+  currentTech = lastTech;
+  document.querySelectorAll('.technique-btn').forEach(b => {
+    b.className = 'technique-btn px-4 py-2 rounded-lg text-sm font-bold ' + (b.dataset.tech === currentTech ? 'bg-indigo-700' : 'bg-gray-700');
+  });
+}
+document.querySelectorAll('.technique-btn').forEach(btn => {
+  btn.addEventListener('click', () => localStorage.setItem('breath_tech', btn.dataset.tech));
+});
+
+updateTechDisplay();
+setCircleScale(1, '#6366f1');
+</script>
+</body>
+</html>
